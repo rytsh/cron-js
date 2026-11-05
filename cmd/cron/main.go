@@ -4,7 +4,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/worldline-go/hardloop"
+	"github.com/rakunlabs/hardloop"
 )
 
 func main() {}
@@ -26,7 +26,7 @@ func AddSpec(cronPtr uintptr, specPtr *byte, specLen int32) int32 {
 	c := (*Cron)(unsafe.Pointer(cronPtr))
 	spec := ptrToString(specPtr, specLen)
 
-	schedule, err := hardloop.ParseStandard(spec)
+	schedule, err := hardloop.Parse(spec)
 	if err != nil {
 		return 0
 	}
