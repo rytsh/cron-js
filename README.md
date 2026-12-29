@@ -147,4 +147,7 @@ pnpm build:wasm
 
 # Build TypeScript
 pnpm build
+
+# Run tests
+pnpm test
 ```

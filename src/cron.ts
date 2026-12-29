@@ -1,11 +1,14 @@
 export interface WasmExports {
   memory: WebAssembly.Memory;
+  malloc: (size: number) => number;
+  free: (ptr: number) => void;
   createCron: () => number;
-  addSpec: (cronPtr: number, ptr: number, len: number) => number;
-  cronNext: (cronPtr: number, unixSec: bigint) => bigint;
-  cronPrev: (cronPtr: number, unixSec: bigint) => bigint;
-  cronNextN: (cronPtr: number, unixSec: bigint, n: number, index: number) => bigint;
-  cronPrevN: (cronPtr: number, unixSec: bigint, n: number, index: number) => bigint;
+  freeCron: (handle: number) => void;
+  addSpec: (handle: number, ptr: number, len: number) => number;
+  cronNext: (handle: number, unixSec: bigint) => bigint;
+  cronPrev: (handle: number, unixSec: bigint) => bigint;
+  cronNextN: (handle: number, unixSec: bigint, n: number, index: number) => bigint;
+  cronPrevN: (handle: number, unixSec: bigint, n: number, index: number) => bigint;
 }
 
 let wasmExports: WasmExports | null = null;
@@ -25,52 +28,51 @@ export function isInitialized(): boolean {
   return wasmExports !== null;
 }
 
-function writeString(str: string): { ptr: number; len: number } {
+const registry = new FinalizationRegistry<number>((handle) => {
+  getWasmExports().freeCron(handle);
+});
+
+function addSpec(handle: number, spec: string): void {
   const exports = getWasmExports();
-  const encoder = new TextEncoder();
-  const encoded = encoder.encode(str);
-  const memView = new Uint8Array(exports.memory.buffer);
-  const offset = exports.memory.buffer.byteLength - 4096;
-  memView.set(encoded, offset);
-  return { ptr: offset, len: encoded.length };
+  const encoded = new TextEncoder().encode(spec);
+  const ptr = exports.malloc(encoded.length);
+  try {
+    new Uint8Array(exports.memory.buffer).set(encoded, ptr);
+    if (exports.addSpec(handle, ptr, encoded.length) === 0) {
+      throw new Error(`Invalid cron spec: ${spec}`);
+    }
+  } finally {
+    exports.free(ptr);
+  }
 }
 
 export class Cron {
-  private ptr: number;
+  private handle: number;
 
   constructor(specs: string | string[]) {
-    const exports = getWasmExports();
-    this.ptr = exports.createCron();
+    this.handle = getWasmExports().createCron();
+    registry.register(this, this.handle);
 
     const specList = Array.isArray(specs) ? specs : [specs];
     for (const spec of specList) {
-      const { ptr, len } = writeString(spec);
-      const result = exports.addSpec(this.ptr, ptr, len);
-      if (result === 0) {
-        throw new Error(`Invalid cron spec: ${spec}`);
-      }
+      addSpec(this.handle, spec);
     }
   }
 
   add(spec: string): this {
-    const exports = getWasmExports();
-    const { ptr, len } = writeString(spec);
-    const result = exports.addSpec(this.ptr, ptr, len);
-    if (result === 0) {
-      throw new Error(`Invalid cron spec: ${spec}`);
-    }
+    addSpec(this.handle, spec);
     return this;
   }
 
   next(time: Date = new Date()): Date {
     const unix = Math.floor(time.getTime() / 1000);
-    const nextUnix = getWasmExports().cronNext(this.ptr, BigInt(unix));
+    const nextUnix = getWasmExports().cronNext(this.handle, BigInt(unix));
     return new Date(Number(nextUnix) * 1000);
   }
 
   prev(time: Date = new Date()): Date {
     const unix = Math.floor(time.getTime() / 1000);
-    const prevUnix = getWasmExports().cronPrev(this.ptr, BigInt(unix));
+    const prevUnix = getWasmExports().cronPrev(this.handle, BigInt(unix));
     return new Date(Number(prevUnix) * 1000);
   }
 
@@ -78,7 +80,7 @@ export class Cron {
     const unix = Math.floor(time.getTime() / 1000);
     const exports = getWasmExports();
     return Array.from({ length: n }, (_, i) =>
-      new Date(Number(exports.cronNextN(this.ptr, BigInt(unix), n, i)) * 1000)
+      new Date(Number(exports.cronNextN(this.handle, BigInt(unix), n, i)) * 1000)
     );
   }
 
@@ -86,7 +88,7 @@ export class Cron {
     const unix = Math.floor(time.getTime() / 1000);
     const exports = getWasmExports();
     return Array.from({ length: n }, (_, i) =>
-      new Date(Number(exports.cronPrevN(this.ptr, BigInt(unix), n, i)) * 1000)
+      new Date(Number(exports.cronPrevN(this.handle, BigInt(unix), n, i)) * 1000)
     );
   }
 }

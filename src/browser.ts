@@ -1,13 +1,13 @@
 import { Cron, setWasmExports, isInitialized, WasmExports } from "./cron.js";
 
 const PKG_NAME = "cron-js-wasm";
-const PKG_VERSION = "0.1.1";
+const PKG_VERSION = "0.1.2";
 const CDN_URL = `https://cdn.jsdelivr.net/npm/${PKG_NAME}@${PKG_VERSION}/wasm/module.wasm`;
 
 let loadingPromise: Promise<void> | null = null;
 
 // Minimal WASI implementation for browser
-function createWasiImports(memory: WebAssembly.Memory) {
+function createWasiImports(getMemory: () => WebAssembly.Memory) {
   return {
     wasi_snapshot_preview1: {
       fd_write: (
@@ -16,12 +16,12 @@ function createWasiImports(memory: WebAssembly.Memory) {
         iovs_len: number,
         nwritten_ptr: number
       ): number => {
-        const view = new DataView(memory.buffer);
+        const view = new DataView(getMemory().buffer);
         let written = 0;
         for (let i = 0; i < iovs_len; i++) {
           const ptr = view.getUint32(iovs_ptr + i * 8, true);
           const len = view.getUint32(iovs_ptr + i * 8 + 4, true);
-          const bytes = new Uint8Array(memory.buffer, ptr, len);
+          const bytes = new Uint8Array(getMemory().buffer, ptr, len);
           if (fd === 1) {
             console.log(new TextDecoder().decode(bytes));
           } else if (fd === 2) {
@@ -43,7 +43,7 @@ function createWasiImports(memory: WebAssembly.Memory) {
         count_ptr: number,
         size_ptr: number
       ): number => {
-        const view = new DataView(memory.buffer);
+        const view = new DataView(getMemory().buffer);
         view.setUint32(count_ptr, 0, true);
         view.setUint32(size_ptr, 0, true);
         return 0;
@@ -53,7 +53,7 @@ function createWasiImports(memory: WebAssembly.Memory) {
         argc_ptr: number,
         argv_buf_size_ptr: number
       ): number => {
-        const view = new DataView(memory.buffer);
+        const view = new DataView(getMemory().buffer);
         view.setUint32(argc_ptr, 0, true);
         view.setUint32(argv_buf_size_ptr, 0, true);
         return 0;
@@ -64,7 +64,7 @@ function createWasiImports(memory: WebAssembly.Memory) {
         precision: bigint,
         time_ptr: number
       ): number => {
-        const view = new DataView(memory.buffer);
+        const view = new DataView(getMemory().buffer);
         const now = BigInt(Date.now()) * BigInt(1_000_000);
         view.setBigUint64(time_ptr, now, true);
         return 0;
@@ -73,7 +73,7 @@ function createWasiImports(memory: WebAssembly.Memory) {
         throw new Error(`WASI proc_exit called with code ${code}`);
       },
       random_get: (buf: number, buf_len: number): number => {
-        const bytes = new Uint8Array(memory.buffer, buf, buf_len);
+        const bytes = new Uint8Array(getMemory().buffer, buf, buf_len);
         crypto.getRandomValues(bytes);
         return 0;
       },
@@ -91,13 +91,14 @@ async function init(wasmUrl: string = CDN_URL): Promise<void> {
 
     const wasmModule = await WebAssembly.compile(wasmBytes);
 
-    // Create memory for WASI imports
-    const memory = new WebAssembly.Memory({ initial: 256 });
-    const wasiImports = createWasiImports(memory);
+    // The module exports its own memory, available after instantiation
+    let memory: WebAssembly.Memory;
+    const wasiImports = createWasiImports(() => memory);
 
     const instance = await WebAssembly.instantiate(wasmModule, {
       ...wasiImports,
     });
+    memory = instance.exports.memory as WebAssembly.Memory;
 
     // Call _initialize if it exists (WASI reactor pattern)
     const exports = instance.exports as Record<string, unknown>;

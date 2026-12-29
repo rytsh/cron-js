@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"time"
 	"unsafe"
 
@@ -13,17 +14,29 @@ type Cron struct {
 	schedules []hardloop.Schedule
 }
 
+// crons keeps the instances reachable for the garbage collector, JS holds only the handle.
+var (
+	crons      = make(map[int32]*Cron)
+	lastHandle int32
+)
+
 //export createCron
-func CreateCron() uintptr {
-	c := &Cron{
+func CreateCron() int32 {
+	lastHandle++
+	crons[lastHandle] = &Cron{
 		schedules: make([]hardloop.Schedule, 0),
 	}
-	return uintptr(unsafe.Pointer(c))
+	return lastHandle
+}
+
+//export freeCron
+func FreeCron(handle int32) {
+	delete(crons, handle)
 }
 
 //export addSpec
-func AddSpec(cronPtr uintptr, specPtr *byte, specLen int32) int32 {
-	c := (*Cron)(unsafe.Pointer(cronPtr))
+func AddSpec(handle int32, specPtr *byte, specLen int32) int32 {
+	c := crons[handle]
 	spec := ptrToString(specPtr, specLen)
 
 	schedule, err := hardloop.Parse(spec)
@@ -36,24 +49,24 @@ func AddSpec(cronPtr uintptr, specPtr *byte, specLen int32) int32 {
 }
 
 //export cronNext
-func CronNext(cronPtr uintptr, unixSec int64) int64 {
-	c := (*Cron)(unsafe.Pointer(cronPtr))
+func CronNext(handle int32, unixSec int64) int64 {
+	c := crons[handle]
 	t := time.Unix(unixSec, 0)
 	next := c.Next(t)
 	return next.Unix()
 }
 
 //export cronPrev
-func CronPrev(cronPtr uintptr, unixSec int64) int64 {
-	c := (*Cron)(unsafe.Pointer(cronPtr))
+func CronPrev(handle int32, unixSec int64) int64 {
+	c := crons[handle]
 	t := time.Unix(unixSec, 0)
 	prev := c.Prev(t)
 	return prev.Unix()
 }
 
 //export cronNextN
-func CronNextN(cronPtr uintptr, unixSec int64, n int32, index int32) int64 {
-	c := (*Cron)(unsafe.Pointer(cronPtr))
+func CronNextN(handle int32, unixSec int64, n int32, index int32) int64 {
+	c := crons[handle]
 	t := time.Unix(unixSec, 0)
 	times := c.NextN(t, int(n))
 	if int(index) >= len(times) {
@@ -63,8 +76,8 @@ func CronNextN(cronPtr uintptr, unixSec int64, n int32, index int32) int64 {
 }
 
 //export cronPrevN
-func CronPrevN(cronPtr uintptr, unixSec int64, n int32, index int32) int64 {
-	c := (*Cron)(unsafe.Pointer(cronPtr))
+func CronPrevN(handle int32, unixSec int64, n int32, index int32) int64 {
+	c := crons[handle]
 	t := time.Unix(unixSec, 0)
 	times := c.PrevN(t, int(n))
 	if int(index) >= len(times) {
@@ -107,5 +120,6 @@ func ptrToString(ptr *byte, len int32) string {
 	if ptr == nil || len == 0 {
 		return ""
 	}
-	return unsafe.String(ptr, len)
+	// JS frees the memory after the call, so copy it.
+	return strings.Clone(unsafe.String(ptr, len))
 }

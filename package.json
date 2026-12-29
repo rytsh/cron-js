@@ -1,6 +1,6 @@
 {
   "name": "cron-js-wasm",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Cron parser WASM library",
   "type": "module",
   "main": "./dist/index.js",
@@ -30,7 +30,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "build:wasm": "tinygo build -o ./wasm/module.wasm -target=wasip1 -scheduler=none -no-debug cmd/cron/main.go",
+    "build:wasm": "tinygo build -o ./wasm/module.wasm -target=wasip1 -buildmode=c-shared -scheduler=none -no-debug cmd/cron/main.go",
+    "test": "ENTRY=node node --test && ENTRY=browser node --test",
     "example": "node example.js",
     "preview": "pnpx http-server ./ -c-1 -o /example.html"
   },
