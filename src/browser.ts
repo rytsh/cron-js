@@ -1,7 +1,7 @@
 import { Cron, setWasmExports, isInitialized, WasmExports } from "./cron.js";
 
 const PKG_NAME = "cron-js-wasm";
-const PKG_VERSION = "0.1.3";
+const PKG_VERSION = "0.2.0";
 const CDN_URL = `https://cdn.jsdelivr.net/npm/${PKG_NAME}@${PKG_VERSION}/wasm/module.wasm`;
 
 let loadingPromise: Promise<void> | null = null;

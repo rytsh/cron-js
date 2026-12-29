@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"time"
+	_ "time/tzdata" // WASM has no access to the system time zone database
 	"unsafe"
 
 	"github.com/rakunlabs/hardloop"

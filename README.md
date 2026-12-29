@@ -41,6 +41,16 @@ const prevThree = cron.prevN(3);
 const nextFromDate = cron.next(new Date("2025-01-01"));
 ```
 
+### Time zones
+
+Prefix a spec with `TZ=` or `CRON_TZ=` to use a named time zone, daylight saving time is handled:
+
+```typescript
+const cron = new Cron("CRON_TZ=Europe/Istanbul 0 7 * * *");
+```
+
+The time zone database is embedded in the WASM module, so it works the same in Node.js and browsers.
+
 ## Browser Usage
 
 The package automatically uses the browser entry point when bundled with Vite, Webpack, esbuild, etc.

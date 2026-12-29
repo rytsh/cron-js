@@ -41,6 +41,18 @@ test(`${entry}: invalid spec throws`, () => {
   assert.throws(() => new Cron("x".repeat(10000)), /Invalid cron spec/);
 });
 
+test(`${entry}: named time zones`, () => {
+  const newYork = new Cron("TZ=America/New_York 0 7 * * *");
+  assert.equal(newYork.next(time).toISOString(), "2024-01-01T12:00:00.000Z");
+  assert.equal(newYork.next(new Date("2024-07-01T00:00:00Z")).toISOString(), "2024-07-01T11:00:00.000Z");
+  assert.equal(newYork.prev(time).toISOString(), "2023-12-31T12:00:00.000Z");
+
+  const istanbul = new Cron("CRON_TZ=Europe/Istanbul 0 7 * * *");
+  assert.equal(istanbul.next(time).toISOString(), "2024-01-01T04:00:00.000Z");
+
+  assert.throws(() => new Cron("TZ=No/Where 0 7 * * *"), /Invalid cron spec/);
+});
+
 test(`${entry}: many instances keep working`, () => {
   const first = new Cron("*/5 * * * *");
   for (let i = 0; i < 20000; i++) {
