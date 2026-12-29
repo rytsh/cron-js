@@ -7,8 +7,6 @@ export interface WasmExports {
   addSpec: (handle: number, ptr: number, len: number) => number;
   cronNext: (handle: number, unixSec: bigint) => bigint;
   cronPrev: (handle: number, unixSec: bigint) => bigint;
-  cronNextN: (handle: number, unixSec: bigint, n: number, index: number) => bigint;
-  cronPrevN: (handle: number, unixSec: bigint, n: number, index: number) => bigint;
 }
 
 let wasmExports: WasmExports | null = null;
@@ -77,18 +75,12 @@ export class Cron {
   }
 
   nextN(n: number, time: Date = new Date()): Date[] {
-    const unix = Math.floor(time.getTime() / 1000);
-    const exports = getWasmExports();
-    return Array.from({ length: n }, (_, i) =>
-      new Date(Number(exports.cronNextN(this.handle, BigInt(unix), n, i)) * 1000)
-    );
+    let current = time;
+    return Array.from({ length: n }, () => (current = this.next(current)));
   }
 
   prevN(n: number, time: Date = new Date()): Date[] {
-    const unix = Math.floor(time.getTime() / 1000);
-    const exports = getWasmExports();
-    return Array.from({ length: n }, (_, i) =>
-      new Date(Number(exports.cronPrevN(this.handle, BigInt(unix), n, i)) * 1000)
-    );
+    let current = time;
+    return Array.from({ length: n }, () => (current = this.prev(current)));
   }
 }

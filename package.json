@@ -1,6 +1,6 @@
 {
   "name": "cron-js-wasm",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Cron parser WASM library",
   "type": "module",
   "main": "./dist/index.js",
